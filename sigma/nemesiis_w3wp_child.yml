@@ -1,0 +1,42 @@
+title: IIS Worker Process Spawning Shell or Recon Tool (NemesIIS Post Exploitation)
+id: 9a2c4e7d-1b3f-4c8a-b5d6-7e9f0a1b2c3d
+status: experimental
+description: |
+  O w3wp.exe iniciando cmd, PowerShell, whoami, hostname ou certutil indica
+  execucao de comando pelo processo do IIS. Na exploracao do NemesIIS o codigo
+  injetado roda dentro do w3wp.exe com a conta do Application Pool.
+references:
+  - https://www.huntress.com/blog/nemesiis-exploitation-iis-aspnet
+  - https://github.com/vanticosec/nemesiis-hunter
+author: Vantico
+date: 2026-12-09
+tags:
+  - attack.execution
+  - attack.t1059.003
+  - attack.t1505.003
+  - cve.2026-142748
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  parent:
+    ParentImage|endswith: '\w3wp.exe'
+  child:
+    Image|endswith:
+      - '\cmd.exe'
+      - '\powershell.exe'
+      - '\pwsh.exe'
+      - '\whoami.exe'
+      - '\HOSTNAME.EXE'
+      - '\certutil.exe'
+      - '\net.exe'
+      - '\net1.exe'
+      - '\ipconfig.exe'
+      - '\tasklist.exe'
+      - '\netstat.exe'
+  output_marker:
+    CommandLine|re: 'o_[A-Za-z0-9]{6}\.txt'
+  condition: parent and (child or output_marker)
+falsepositives:
+  - Aplicacoes legadas que chamam cmd.exe de proposito. Crie excecao por aplicacao.
+level: high
