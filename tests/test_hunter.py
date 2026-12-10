@@ -42,6 +42,24 @@ class HunterTests(unittest.TestCase):
         s404 = [f for f in self.findings if f.status == "404"][0]
         self.assertGreaterEqual(s404.score, 70)
 
+    def test_sondagem_com_ip_de_ioc(self):
+        f = [x for x in self.findings if x.uri == "/nemesiis-probe.aspx"][0]
+        self.assertTrue(any("sondagem" in r for r in f.reasons))
+        self.assertTrue(any("IOCs" in r for r in f.reasons))
+
+    def test_webshell_conhecido(self):
+        f = [x for x in self.findings if "_vti_a1b2c3.aspx" in x.uri][0]
+        self.assertTrue(any("webshell" in r for r in f.reasons))
+
+    def test_marcador_no_user_agent(self):
+        f = [x for x in self.findings if x.client_ip == "198.51.100.98"][0]
+        self.assertTrue(any("User-Agent" in r for r in f.reasons))
+        self.assertIn(f.severity, ("alta", "critica"))
+
+    def test_arquivo_nmx(self):
+        f = [x for x in self.findings if x.uri == "/nmx_0a1b2c3d.txt"][0]
+        self.assertTrue(any("nmx_" in r for r in f.reasons))
+
 
 if __name__ == "__main__":
     unittest.main()
