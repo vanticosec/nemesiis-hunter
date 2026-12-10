@@ -23,6 +23,12 @@ Searchlight Cyber):
   * requisicoes sem User-Agent
   * leitura de arquivos de saida no formato o_XXXXXX.txt
   * rajadas do mesmo IP testando pastas WinSxS diferentes em poucos segundos
+  * caminho que comeca com /:",1) (todas as requisicoes analisadas pela Huntress)
+  * palavras de VB.NET no caminho, como Shared Sub New
+  * marcadores das campanhas (NEMESIIS-END, NEMESIIS-RCE, NEMESISEND9F3A,
+    ENDNMSS...) em qualquer campo do log, inclusive User-Agent
+  * caminhos de sondagem e nomes de webshell vistos nos ataques
+  * IPs de origem listados em iocs/nemesiis_iocs.csv
 
 Importante: o codigo de status HTTP nao prova nada. Houve exploracao com
 sucesso registrada como 500, e 404 em caminho forjado nao significa que o
@@ -52,7 +58,7 @@ from datetime import datetime
 from typing import Dict, Iterable, Iterator, List, Optional
 from urllib.parse import unquote
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 # Caracteres Unicode usados para escapar do contexto de string no compilador
 SUSPICIOUS_CHARS = {
@@ -79,6 +85,19 @@ RE_WEBADMIN = re.compile(r"aspnet_webadmin", re.I)
 RE_WINSXS_FOLDER = re.compile(r"winsxs[/\\]+([^/\\]+)", re.I)
 RE_OUTPUT_FILE = re.compile(r"(?:^|[/\\])o_[A-Za-z0-9]{6}\.txt$", re.I)
 RE_QUOTE_MARKER = re.compile(r"[\u201c\u201d\"'],1\)")
+RE_PATH_START = re.compile(r"^/:[\u201c\u201d\"?],1\)")
+RE_VB_CODE = re.compile(
+    r"(Shared[+\s]+Sub[+\s]+New|HttpContext\.Current|#Const[+\s]|#End[+\s]?If|"
+    r"Sub[+\s]R\(__ctrl\)|Process\.Start|WScript\.Shell|CreateObject\()", re.I)
+RE_MARKER = re.compile(
+    r"(NEMESIIS|NEMESISEND|ENDNMSS|__NEM_|X-NemesIIS|X-VulTriggered|hackedhacked)", re.I)
+RE_PROBE = re.compile(
+    r"(nemesiis-probe\.aspx|NonexistantProbe\.aspx\.js|/Probe\.ashx|iisstart\.htm\.js)$", re.I)
+RE_WEBSHELL = re.compile(
+    r"(?:^|/)(_vti_[0-9a-f]{6}|w[0-9a-f]{8}|nms_[a-z0-9]{3,}|resp[0-9a-f]{4,}|ant)\.aspx$", re.I)
+RE_OUTPUT_ANY = re.compile(
+    r"(?:^|/)(o|o_[a-z0-9]{6}|nmx_[0-9a-f]{8}|nem_[0-9a-f]{8}|n[0-9a-f]{8}|"
+    r"r[0-9a-f]{6}|zz_probe|nm)\.(txt|t|out)$", re.I)
 
 SEVERITY_LEVELS = [(70, "critica"), (40, "alta"), (20, "media"), (1, "baixa")]
 
@@ -200,24 +219,76 @@ def analyze_uri(stem: str, query: str) -> tuple[int, List[str]]:
         score += 10
         reasons.append("interrogacao literal no caminho (Unicode perdido no log)")
 
-    if RE_OUTPUT_FILE.search(decoded.split("?")[0]):
+    path_only = decoded.split("?")[0]
+    if RE_OUTPUT_FILE.search(path_only):
         score += 30
         reasons.append("leitura de arquivo de saida o_XXXXXX.txt")
+    elif RE_OUTPUT_ANY.search(path_only):
+        score += 25
+        reasons.append("leitura de arquivo de saida usado pelas campanhas (o, nmx_, nem_, nm.t...)")
+
+    if RE_PATH_START.search(decoded):
+        score += 30
+        reasons.append('caminho comeca com /:",1) (assinatura do exploit)')
+
+    if RE_VB_CODE.search(decoded):
+        score += 30
+        reasons.append("codigo VB.NET no caminho (Shared Sub New, HttpContext...)")
+
+    if RE_MARKER.search(decoded):
+        score += 40
+        reasons.append("marcador das campanhas NemesIIS na URL")
+
+    if RE_PROBE.search(path_only):
+        score += 20
+        reasons.append("caminho de sondagem usado pelos scanners do NemesIIS")
+
+    if RE_WEBSHELL.search(path_only):
+        score += 35
+        reasons.append("nome de arquivo igual ao de webshells vistos nos ataques")
 
     return score, reasons
 
 
-def scan(paths: Iterable[str]) -> List[Finding]:
+def load_ioc_ips(path: Optional[str]) -> Dict[str, str]:
+    """Le os IPs do CSV de IOCs. Linhas com # sao comentario."""
+    ips: Dict[str, str] = {}
+    if not path or not os.path.isfile(path):
+        return ips
+    with open(path, encoding="utf-8") as fh:
+        rows = (line for line in fh if line.strip() and not line.startswith("#"))
+        for row in csv.DictReader(rows):
+            if row.get("type") in ("ip", "scan_ip"):
+                ips[row["value"].strip()] = row.get("context", "")
+    return ips
+
+
+DEFAULT_IOCS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "iocs", "nemesiis_iocs.csv")
+
+
+def scan(paths: Iterable[str], ioc_file: Optional[str] = DEFAULT_IOCS) -> List[Finding]:
     findings: List[Finding] = []
+    ioc_ips = load_ioc_ips(ioc_file)
     for path in iter_log_files(paths):
         for lineno, rec in parse_w3c(path):
             stem = rec.get("cs-uri-stem", "")
             query = rec.get("cs-uri-query", "")
             score, reasons = analyze_uri(stem, query)
+
+            ua = rec.get("cs(User-Agent)", "-")
+            other = unquote(" ".join([ua, rec.get("cs(Referer)", ""), rec.get("cs(Cookie)", "")]))
+            if RE_MARKER.search(other) or RE_VB_CODE.search(other):
+                score += 40
+                reasons.append("marcador NemesIIS ou codigo VB no User-Agent/Referer/Cookie")
+
+            cip = rec.get("c-ip", "")
+            if cip in ioc_ips:
+                score += 30
+                reasons.append(f"IP de origem na lista de IOCs: {ioc_ips[cip]}")
+
             if score == 0:
                 continue
 
-            ua = rec.get("cs(User-Agent)", "-")
             if ua in ("", "-"):
                 score += 5
                 reasons.append("sem User-Agent")
@@ -331,10 +402,12 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="pontuacao minima para exibir (padrao 20)")
     ap.add_argument("--json", metavar="ARQUIVO", help="grava os achados em JSON")
     ap.add_argument("--csv", metavar="ARQUIVO", help="grava os achados em CSV")
+    ap.add_argument("--iocs", metavar="ARQUIVO", default=DEFAULT_IOCS,
+                    help="CSV de IOCs (padrao: iocs/nemesiis_iocs.csv)")
     ap.add_argument("--version", action="version", version=__version__)
     args = ap.parse_args(argv)
 
-    findings = scan(args.paths)
+    findings = scan(args.paths, args.iocs)
     print_report(findings, args.min_score)
 
     selected = [f for f in findings if f.score >= args.min_score]
