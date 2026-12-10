@@ -1,0 +1,12 @@
+#Software: Microsoft Internet Information Services 10.0
+#Version: 1.0
+#Date: 2026-12-09 08:00:00
+#Fields: date time s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username c-ip cs(User-Agent) cs(Referer) sc-status sc-substatus sc-win32-status time-taken
+2026-12-09 08:01:10 10.0.0.5 GET /index.aspx - 443 - 198.51.100.20 Mozilla/5.0+(Windows+NT+10.0;+Win64;+x64) - 200 0 0 15
+2026-12-09 08:01:12 10.0.0.5 GET /css/site.css - 443 - 198.51.100.20 Mozilla/5.0+(Windows+NT+10.0;+Win64;+x64) - 200 0 0 3
+2026-12-09 10:45:01 10.0.0.5 GET /(X(A))/.../.../.../.../.../.../.../Windows/WinSxS/amd64_aspnet_webadmin_31bf3856ad364e35_10.0.17763.1_none_aaaa/default.aspx x 443 - 203.0.113.77 - - 404 0 2 4
+2026-12-09 10:45:01 10.0.0.5 GET /(X(A))/.../.../.../.../.../.../.../Windows/WinSxS/amd64_aspnet_webadmin_31bf3856ad364e35_10.0.20348.1_none_bbbb/default.aspx x 443 - 203.0.113.77 - - 404 0 2 4
+2026-12-09 10:45:02 10.0.0.5 GET /(X(A))/.../.../.../.../.../.../.../Windows/WinSxS/amd64_aspnet_webadmin_31bf3856ad364e35_10.0.26100.1_none_cccc/default.aspx x 443 - 203.0.113.77 - - 500 0 0 812
+2026-12-09 10:47:30 10.0.0.5 GET /:%E2%80%9D,1)%E2%80%A8/(X(A))/.../.../.../Windows/WinSxS/amd64_aspnet_webadmin_31bf3856ad364e35_10.0.26100.1_none_cccc/default.aspx - 443 - 203.0.113.77 - - 200 0 0 950
+2026-12-09 10:48:02 10.0.0.5 GET /o_a1B2c3.txt - 443 - 203.0.113.77 - - 200 0 0 2
+2026-12-09 11:00:00 10.0.0.5 GET /images/logo.png - 443 - 198.51.100.30 Mozilla/5.0 - 200 0 0 2
